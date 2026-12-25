@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Emberlayer: preview a 3D print before you print it</title>
+<meta name="claude:search" content="A browser 3D printer simulator. Choose a printer, open an STL or G-code file and watch the model build layer by layer in 3D. Warm liquid glass design with scroll animations.">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500&family=Manrope:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#151a18;--card:#1f2623;--ink:#eef0ea;--soft:#a9b5ac;--accent:#9dc3ad;--sage:#c4d3e0;--glass:rgba(225,245,235,.09);--edge:rgba(225,245,235,.22);box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:light){:root:not([data-theme=dark]){--bg:#eef0ea;--card:#fafbf7;--ink:#1f2b25;--soft:#55655b;--accent:#2f6450;--sage:#3d5a73;--glass:rgba(255,255,255,.5);--edge:rgba(40,70,55,.18)}}
+:root[data-theme=light]{--bg:#eef0ea;--card:#fafbf7;--ink:#1f2b25;--soft:#55655b;--accent:#2f6450;--sage:#3d5a73;--glass:rgba(255,255,255,.5);--edge:rgba(40,70,55,.18)}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 Manrope,system-ui,sans-serif}
+h1,h2,h3{font-family:Fraunces,Georgia,serif;font-weight:500;line-height:1.1;margin:0 0 .5em}
+h1{font-size:clamp(2.6rem,7vw,5.4rem)}h2{font-size:clamp(1.8rem,4vw,3rem)}
+.glass{background:var(--glass);border:1px solid var(--edge);backdrop-filter:blur(18px) saturate(170%);-webkit-backdrop-filter:blur(18px) saturate(170%);box-shadow:inset 0 1px 0 var(--edge),0 18px 40px rgba(5,15,10,.22)}
+nav{position:sticky;top:calc(env(safe-area-inset-top,0px) + 10px);z-index:5;margin:10px auto 0;width:max-content;max-width:94%;display:flex;gap:22px;align-items:center;padding:10px 22px;border-radius:99px}
+nav b{font-family:Fraunces,serif;font-size:1.15rem}a{color:inherit;text-decoration:none}
+section{max-width:1120px;margin:auto;padding:90px 22px}
+.hero{min-height:82vh;display:grid;align-content:center;justify-items:center;text-align:center;position:relative}
+.hero p{max-width:46ch;color:var(--soft);font-size:1.15rem}
+.stack{width:190px;margin-bottom:36px}.stack i{display:block;height:11px;margin:3px auto;border-radius:9px;background:var(--accent);animation:lay 1s cubic-bezier(.2,1,.3,1) backwards}
+@keyframes lay{from{opacity:0;transform:translateX(-60px) scaleX(.2)}}
+button,.btn{font:600 .95rem Manrope,sans-serif;color:var(--ink);border-radius:99px;padding:10px 18px;border:1px solid var(--edge);background:var(--glass);cursor:pointer;transition:.35s cubic-bezier(.2,1,.3,1)}
+button:hover,.btn:hover{transform:translateY(-2px);border-color:var(--accent)}
+.main{background:var(--accent);color:var(--bg);border-color:transparent}
+:focus-visible{outline:3px solid var(--sage);outline-offset:3px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+.card{text-align:left;border-radius:26px;padding:26px;background:var(--card)}
+.card h3{font-size:1.5rem}.card span{display:block;color:var(--soft);font-weight:400}
+.card[aria-pressed=true]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.stage{position:relative;height:min(72vh,640px);min-height:440px;border-radius:30px;overflow:hidden;background:radial-gradient(circle at 50% 35%,#3a4641,#121715);color:#eef0ea}
+canvas{display:block;touch-action:pan-y;cursor:grab}
+.stage .glass{position:absolute;--ink:#eef0ea;--glass:rgba(225,245,235,.1);--edge:rgba(225,245,235,.22);color:#eef0ea;border-radius:20px}
+#msg{top:14px;left:14px;right:14px;width:fit-content;padding:8px 16px}
+.dock{left:14px;right:14px;bottom:14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px}
+.dock input[type=range]{flex:1;min-width:130px;accent-color:#9dc3ad}
+.sw{width:30px;height:30px;padding:0}.sw[aria-pressed=true]{outline:2px solid #fff}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin-top:16px}
+.stats div{background:var(--card);border-radius:20px;padding:18px}.stats small{display:block;color:var(--soft)}.stats strong{font:500 1.4rem Fraunces,serif}
+.reveal{opacity:0;transform:translateY(40px);transition:opacity .9s,transform .9s cubic-bezier(.2,1,.3,1)}.reveal.on{opacity:1;transform:none}
+footer{text-align:center;color:var(--soft);padding:30px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}.reveal{opacity:1;transform:none}}
+</style>
+</head>
+<body>
+<nav class="glass" aria-label="Main"><b>Emberlayer</b><a href="#printers">Printers</a><a href="#studio">Studio</a><a href="#honest">Accuracy</a></nav>
+<section class="hero">
+ <div class="stack" id="stack" aria-hidden="true"></div>
+ <h1>See your print before it exists.</h1>
+ <p>Pick a printer, open your file and watch it build layer by layer. No machine needed and no filament wasted.</p>
+ <a class="btn main" href="#printers">Choose a printer</a>
+</section>
+<section id="printers" class="reveal"><h2>Choose your machine</h2><div class="cards" id="cards"></div></section>
+<section id="studio" class="reveal"><h2>Print studio</h2>
+ <p><label class="btn main" tabindex="0" id="pickBtn">Open STL or G-code<input id="file" type="file" accept=".stl,.gcode,.gco" hidden></label> <select id="gallery" aria-label="Sample models" style="font:inherit;border-radius:99px;padding:9px 14px"><option value="">Try a sample model</option><option>Vase</option><option>Gear</option><option>T shape</option><option>G-code tower</option></select> Your file stays in your browser.</p>
+ <details><summary>Print settings for STL estimates</summary><p><label>Material <select id="rho"><option value="1.24">PLA</option><option value="1.27">PETG</option><option value="1.04">ABS</option></select></label> <label>Layer <select id="lh"><option>0.12</option><option selected>0.2</option><option>0.28</option></select> mm</label> <label>Infill <select id="inf"><option value="0.1">10%</option><option value="0.15" selected>15%</option><option value="0.3">30%</option><option value="1">100%</option></select></label></p></details>
+ <p><button class="main" id="check">Check my print</button> <button id="orient">Auto-orient</button> <label>Spool price ₹ <input id="price" type="number" min="0" value="1000" style="width:6em;font:inherit;border-radius:10px;padding:6px 10px"> per kg</label></p>
+ <div class="stage" id="stage">
+  <div class="glass" id="msg" role="status">Loading the studio…</div>
+  <div class="glass" id="part" role="status" hidden style="top:64px;left:14px;max-width:min(340px,calc(100% - 28px));padding:10px 16px"></div>
+  <div class="glass dock">
+   <button class="main" id="play">Print</button>
+   <input type="range" id="prog" min="0" max="1000" value="1000" aria-label="Print progress">
+   <span id="colors"></span>
+   <button id="zo" aria-label="Zoom out">−</button><button id="zi" aria-label="Zoom in">+</button>
+  </div>
+ </div>
+ <div class="stats" id="stats" aria-live="polite"></div>
+ <h3 style="margin-top:28px">Printer comparison</h3><div class="cards" id="compare"></div>
+ <div class="cards" id="issues" aria-live="polite" style="margin-top:16px"></div>
+</section>
+<section id="honest" class="reveal"><h2>What this preview can tell you</h2>
+ <div class="cards"><div class="card"><h3>Good for</h3><span>Shape, size, whether it fits the bed, layer build-up and steep overhangs that may need supports.</span></div>
+ <div class="card"><h3>Not for</h3><span>Warping, stringing, bed adhesion or strength. A real test print is still the final check.</span></div></div></section>
+<footer>Printer models are simplified drawings. Emberlayer is not affiliated with any printer maker.</footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=i=>document.getElementById(i);
+for(let i=0;i<9;i++){const b=document.createElement('i');b.style.width=[46,68,84,76,58,48,62,88,100][i]+'%';b.style.animationDelay=(8-i)*.12+'s';$('stack').append(b)}
+const io=new IntersectionObserver(e=>e.forEach(x=>x.isIntersecting&&x.target.classList.add('on')),{threshold:.08});
+document.querySelectorAll('.reveal').forEach(e=>io.observe(e));
+$('pickBtn').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('file').click()}};
+const cableMat=new THREE.MeshStandardMaterial({color:0x100d0b,roughness:.8});
+const printers=[
+{n:'Creality Ender-3 V3 SE',p:'About $199',t:'Beginner, open frame',x:220,y:220,z:250},
+{n:'Bambu Lab A1',p:'About $300',t:'Mid-range, open frame',x:256,y:256,z:256},
+{n:'Prusa CORE One',p:'About $1,199',t:'Premium, enclosed',x:250,y:220,z:270,box:1}];
+function start(){
+const stage=$('stage'),R=new THREE.WebGLRenderer({antialias:true,alpha:true});R.setPixelRatio(Math.min(devicePixelRatio,2));R.localClippingEnabled=true;R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;stage.prepend(R.domElement);
+const S=new THREE.Scene(),C=new THREE.PerspectiveCamera(35,1,1,5000),W=new THREE.Group();S.add(W);
+S.add(new THREE.HemisphereLight(0xf4f7f2,0x1c2622,.9));const L=new THREE.DirectionalLight(0xffffff,.7);L.position.set(250,700,400);L.castShadow=true;L.shadow.mapSize.set(2048,2048);Object.assign(L.shadow.camera,{left:-450,right:450,top:600,bottom:-300,far:1600});L.shadow.bias=-.0005;S.add(L);const R2=new THREE.DirectionalLight(0xbcd4ea,.6);R2.position.set(-400,200,-300);S.add(R2);const floor=new THREE.Mesh(new THREE.PlaneGeometry(2000,2000),new THREE.ShadowMaterial({opacity:.35}));floor.rotation.x=-Math.PI/2;floor.position.y=-55;floor.receiveShadow=true;S.add(floor);
+const plane=new THREE.Plane(new THREE.Vector3(0,-1,0),1e4);
+const mat=new THREE.MeshStandardMaterial({color:0x9dc3ad,roughness:.65,side:THREE.DoubleSide,clippingPlanes:[plane],clipShadows:true});
+const lineMat=new THREE.LineBasicMaterial({color:0x9dc3ad});
+let travel=0,sx=0,sz=0,cable,fans=[],bed,spool,tube,heat=0,segs=[],segH=-1,segT=0,fileCol=false,frame,pi=0,obj,gantry,head,info,playing=false,prog=1,yaw=.6,pitch=.35,zoom=1;
+const box=(w,h,d,c,x,y,z,o=1,parent=frame)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshStandardMaterial({color:c,metalness:.4,roughness:.5,transparent:o<1,opacity:o,depthWrite:o===1}));m.position.set(x,y,z);parent.add(m);return m};
+
+function detail(p,w,d,h){
+ const M=(c,me=.6,r=.4)=>new THREE.MeshStandardMaterial({color:c,metalness:me,roughness:r});
+ const add=(geo,mt,x,y,z,par=frame)=>{const m=new THREE.Mesh(geo,mt);m.position.set(x,y,z);par.add(m);return m};
+ const wire=(pts,c,r=2.2,par=frame)=>add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(a=>new THREE.Vector3(...a))),40,r,8),M(c,.1,.7),0,0,0,par);
+ const screw=(x,y,z,par=frame)=>{const m=add(new THREE.CylinderGeometry(3.2,3.2,3,6),M(0xd8d4ce,.9,.25),x,y,z,par);m.rotation.x=Math.PI/2};
+ const tag=(k,name,par=frame)=>par.children.slice(k).forEach(o=>o.userData.part=name);const motor=(x,y,z,par=frame)=>{const k0=par.children.length;box(34,34,34,0x161311,x,y,z,1,par);box(35,5,35,0xb9b4ae,x,y+19,z,1,par);add(new THREE.CylinderGeometry(6,6,16,20),M(0xd9d5cf,.9,.2),x,y+28,z,par);[[-11,-11],[11,-11],[-11,11],[11,11]].forEach(([a,b])=>screw(x+a,y+b,z+18,par));tag(k0,'motor',par)};
+ const zz=p.box?-d:0;
+ [-w,w].forEach(x=>{box(3,h-24,2,0x2f2a26,x,h/2-10,zz+9);[8,h-30].forEach(y=>{screw(x-4,y,zz+9);screw(x+4,y,zz+9)});motor(x+(x<0?26:-26),12,zz-16)});
+ [[-w,-d],[w,-d],[-w,d],[w,d]].forEach(([x,z])=>add(new THREE.CylinderGeometry(9,11,10,20),M(0x0e0c0b,0,.9),x,-49,z));
+ wire([[-w+26,0,zz-30],[-w+4,h*.45,zz-24],[-w+2,h-20,zz-12],[0,h+2,zz-10],[spool.position.x+40,h+30,zz]],0x0f0d0c);
+ wire([[w-26,0,zz-30],[w-6,-8,zz-40],[w-40,-30,-d-14]],0xb4463a);
+ wire([[w-30,0,zz-28],[w-14,-12,zz-44],[w-55,-32,-d-14]],0x2b2623);
+ wire([[-30,-12,-p.y/2],[-60,4,-d-24],[-90,-30,-d-12]],0x14100e,4);
+ let k=frame.children.length;[-p.x*.32,p.x*.32].forEach(x=>cylinderRod(x));tag(k,'rod');
+ function cylinderRod(x){const r=add(new THREE.CylinderGeometry(4,4,d*2,16),M(0xe4ddd5,.9,.2),x,-10,0);r.rotation.x=Math.PI/2}
+ [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([a,b])=>box(16,6,8,0x3a332e,a*p.x*.3,4,b*(p.y/2+1),1,bed));
+ [-4,4].forEach(y=>box(w*2,1.5,3,0x0c0a09,0,y,7,1,gantry).userData.part='belt');motor(-w+4,4,-18,gantry);
+ [-w+24,w-24].forEach(x=>{add(new THREE.CylinderGeometry(8,8,6,24),M(0xc9b47a,.8,.3),x,0,9,gantry).rotation.x=Math.PI/2});
+ for(let i=0;i<7;i++)box(30,2,30,0xc9c4bd,0,13+i*3.2,0,1,head).userData.part='heatsink';
+ box(22,9,18,0x8a8f8c,0,11,0,1,head);
+ const fan=(x,z,ry)=>{const g=new THREE.Group();g.position.set(x,30,z);g.rotation.y=ry;head.add(g);g.userData.part='fan';add(new THREE.TorusGeometry(12,2.4,10,28),M(0x14110f),0,0,0,g);const b=new THREE.Group();g.add(b);for(let i=0;i<7;i++){const q=box(10,3.6,1,0x4a423c,0,0,0,1,b);q.rotation.z=i*.9;q.position.set(Math.cos(i*.9)*5,Math.sin(i*.9)*5,0)}fans.push(b)};
+ fan(0,19,0);fan(19,0,Math.PI/2);
+ wire([[6,12,-12],[16,24,-20],[8,50,-18]],0xd0483c,1.4,head);wire([[-6,12,-12],[-16,26,-20],[-8,50,-18]],0x3f7fc4,1.4,head);
+ bed.userData.part='bed';spool.userData.part='spool';box(14,20,6,0x0b0908,w-18,-22,d+13);box(8,8,3,0xc8503f,w-18,-18,d+17);
+ frame.traverse(o=>{if(o.isMesh&&!o.material.transparent){o.castShadow=o.receiveShadow=true}})}
+function build(){fans.length=0;cable=null;if(frame)W.remove(frame);frame=new THREE.Group();W.add(frame);const p=printers[pi],w=p.x/2+35,d=p.y/2+35,h=p.z+100;
+ bed=box(p.x,5,p.y,0x3c4441,0,-3,0);for(let i=-4;i<=4;i++){box(1,1,p.y,0x6f7a75,i*p.x/9,3,0,1,bed);box(p.x,1,1,0x6f7a75,0,3,i*p.y/9,1,bed)}
+ const cyl=(r,l,c,x,y,z,par=frame)=>{const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,l,32),new THREE.MeshStandardMaterial({color:c,metalness:.7,roughness:.3}));m.position.set(x,y,z);par.add(m);return m};
+ (p.box?[-w+18,w-18]:[-w+15,w-15]).forEach(x=>cyl(4,h-20,0xe4ddd5,x,h/2-10,p.box?-d+14:12));
+ box(80,26,6,0x14100e,w-55,-24,d+13);box(64,16,2,0x6fae9a,w-55,-24,d+17).userData.part='screen';cyl(9,8,0xc9b47a,-w+30,-24,d+13).rotation.x=Math.PI/2;
+ spool=new THREE.Group();spool.position.set(0,h+48,p.box?-d:0);spool.rotation.z=Math.PI/2;frame.add(spool);
+ cyl(36,44,0x9dc3ad,0,0,0,spool);[-25,25].forEach(y=>cyl(52,5,0x232726,0,y,0,spool));cyl(12,62,0xb4bcb8,0,0,0,spool);box(5,5,28,0x9aa19e,10,0,0,1,spool);
+ box(8,50,8,0x9aa19e,-36,h+22,spool.position.z);box(8,50,8,0x9aa19e,36,h+22,spool.position.z);
+ tube=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:0x9dc3ad}));tube.frustumCulled=false;frame.add(tube);box(w*2+20,36,d*2+20,0x232726,0,-26,0);
+ (p.box?[[-w,-d],[w,-d],[-w,d],[w,d]]:[[-w,0],[w,0]]).forEach(([x,z])=>box(16,h,16,0x9aa19e,x,h/2-10,z));
+ box(w*2+16,16,16,0x9aa19e,0,h-10,p.box?-d:0);
+ if(p.box){box(w*2,h,3,0xb9c8c2,0,h/2-10,-d,.18);[-w,w].forEach(x=>box(3,h,d*2,0xb9c8c2,x,h/2-10,0,.1))}
+ gantry=box(w*2,12,12,0xb4bcb8,0,0,-22);head=new THREE.Group();frame.add(head);
+ box(34,28,34,0x323836,0,50,0,1,head);box(36,30,4,0x222826,0,30,-18,1,head);const n=new THREE.Mesh(new THREE.ConeGeometry(7,12,20),new THREE.MeshStandardMaterial({color:0xc9b47a}));n.rotation.x=Math.PI;n.position.y=6;head.add(n);n.userData.part='nozzle';head.userData.part='head';
+ detail(p,w,d,h);report()}
+function report(){if(!info)return;const p=printers[pi],s=info.size;const fit=s.x<=p.x&&s.y<=p.z&&s.z<=p.y,rho=+$('rho').value,lh=+$('lh').value;
+ let mm3=info.used,layers=info.layers;if(info.vol){const shell=Math.min(info.vol,info.area*1.2);mm3=shell+(info.vol-shell)*$('inf').value;layers=Math.ceil(s.y/lh)}
+ const min=Math.round((mm3/[8,14,16][pi]+layers*3)/60)+5;
+ const rows=[['Width',s.x.toFixed(1)+' mm'],['Depth (breadth)',s.z.toFixed(1)+' mm'],['Height',s.y.toFixed(1)+' mm'],['Fits this printer?',fit?'Yes':'No, too large'],['Estimated weight',(mm3*rho/1000).toFixed(1)+' g'],['Material cost','₹'+(mm3*rho/1e6*Math.max(0,+$('price').value)).toFixed(2)],['Filament length',(mm3/2405).toFixed(2)+' m'],['Rough print time',min<60?min+' min':Math.floor(min/60)+' h '+min%60+' min'],['Layers',layers]];
+ if(info.vol)rows.push(['Solid volume',(info.vol/1000).toFixed(1)+' cm³'],['Surface area',(info.area/100).toFixed(0)+' cm²'],['Triangles',info.tris.toLocaleString()],['Steep overhangs',info.v]);
+ $('compare').innerHTML=printers.map((q,i)=>{const t=Math.round((mm3/[8,14,16][i]+layers*3)/60)+5,ok=s.x<=q.x&&s.y<=q.z&&s.z<=q.y;return`<div class="card"><h3>${q.n}</h3><span>${q.p}</span><span>${ok?'Fits':'Too large'} · about ${t<60?t+' min':(t/60).toFixed(1)+' h'}</span></div>`}).join('');
+ $('stats').innerHTML=rows.map(([a,b])=>`<div><small>${a}</small><strong>${b}</strong></div>`).join('')}
+function show(o,i,msg){if(obj){W.remove(obj);obj.geometry.dispose()}obj=o;info=i;W.add(o);prog=1;playing=false;$('prog').value=1000;$('play').textContent='Print';$('msg').textContent=msg;segH=-1;heat=0;$('issues').innerHTML='';report()}
+function paint(on){mat.vertexColors=on;if(on)mat.color.set(0xffffff);mat.needsUpdate=true}
+function mesh(a,name,col){const g=new THREE.BufferGeometry();fileCol=!!col;if(col)g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));else if(mat.vertexColors)mat.color.set(0x9dc3ad);paint(fileCol);if(col)name+=': using the colours stored in your file';g.setAttribute('position',new THREE.Float32BufferAttribute(a,3));g.computeBoundingBox();
+ let b=g.boundingBox,c=b.getCenter(new THREE.Vector3());g.translate(-c.x,-b.min.y,-c.z);g.computeVertexNormals();g.computeBoundingBox();
+ const P=g.attributes.position.array,A=new THREE.Vector3(),B=A.clone(),D=A.clone(),n=A.clone(),e=A.clone();let vol=0,over=0,total=0;
+ for(let i=0;i<P.length;i+=9){A.fromArray(P,i);B.fromArray(P,i+3);D.fromArray(P,i+6);vol+=A.dot(n.crossVectors(B,D))/6;
+  n.subVectors(B,A).cross(e.subVectors(D,A));const ar=n.length()/2;total+=ar;if(ar&&n.y/(2*ar)<-.71&&Math.max(A.y,B.y,D.y)>.5)over+=ar}
+ const size=g.boundingBox.getSize(new THREE.Vector3());
+ show(new THREE.Mesh(g,mat),{size,h:size.y,vol:Math.abs(vol),area:total,tris:P.length/9,v:over/total>.02?'Supports may help':'Few or none'},name)}
+function stl(buf){const d=new DataView(buf),a=[],n=buf.byteLength>84?d.getUint32(80,true):0;
+ const push=(x,y,z)=>a.push(x,z,-y),col=[];let has=false;const magics=new TextDecoder().decode(buf.slice(0,80)).includes('COLOR=');
+ if(84+n*50===buf.byteLength){for(let i=0;i<n;i++)for(let v=0;v<3;v++){const at=d.getUint16(132+i*50,true),ok=magics?at!==0&&!(at&32768):!!(at&32768);let c=[.83,.8,.76];if(ok){has=true;c=[at&31,at>>5&31,at>>10&31].map(q=>q/31);if(!magics)c.reverse()}col.push(...c);const o=96+i*50+v*12;push(d.getFloat32(o,true),d.getFloat32(o+4,true),d.getFloat32(o+8,true))}}
+ else for(const m of new TextDecoder().decode(buf).matchAll(/vertex\s+(\S+)\s+(\S+)\s+(\S+)/g))push(+m[1],+m[2],+m[3]);
+ if(!a.length||a.length%9)throw 0;return[a,has?col:null]}
+function gcode(text){let x=0,y=0,z=0,e=0,abs=true,eabs=true,used=0;const seg=[];
+ for(const line of text.split('\n')){const t=line.split(';')[0].trim().toUpperCase().split(/\s+/),c=t[0],v={};t.slice(1).forEach(w=>v[w[0]]=parseFloat(w.slice(1)));
+  if(c==='G90')abs=eabs=true;else if(c==='G91')abs=eabs=false;else if(c==='M82')eabs=true;else if(c==='M83')eabs=false;
+  else if(c==='G92'){if('E'in v)e=v.E}
+  else if(c==='G0'||c==='G1'){const nx='X'in v?(abs?v.X:x+v.X):x,ny='Y'in v?(abs?v.Y:y+v.Y):y,nz='Z'in v?(abs?v.Z:z+v.Z):z;let de=0;if('E'in v){de=eabs?v.E-e:v.E;e+=de}
+   if(de>0&&(nx!==x||ny!==y)){seg.push([x,nz,-y,nx,nz,-ny]);used+=de}x=nx;y=ny;z=nz}}
+ if(!seg.length)throw 0;seg.sort((a,b)=>a[1]-b[1]);
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(seg.flat(),3));g.computeBoundingBox();const b=g.boundingBox,c=b.getCenter(new THREE.Vector3());g.translate(-c.x,0,-c.z);
+ const size=b.getSize(new THREE.Vector3());size.y=b.max.y;
+ fileCol=false;show(new THREE.LineSegments(g,lineMat),{size,h:b.max.y,used:used*2.405,layers:new Set(seg.map(s=>s[1].toFixed(2))).size},'Showing your toolpath. Curved arc moves (G2/G3) are not drawn.')}
+function sample(){const pts=[[0,0],[34,0],[46,20],[40,55],[24,80],[32,100],[29,100],[21,80],[37,54],[42,21],[31,4],[0,4]].map(([x,y])=>new THREE.Vector2(x,y));
+ const g=new THREE.LatheGeometry(pts,64).toNonIndexed();mesh(Array.from(g.attributes.position.array),'Sample vase. Press Print, or open your own file.')}
+$('file').onchange=async ev=>{const f=ev.target.files[0];if(!f)return;if(f.size>40e6){$('msg').textContent='Choose a file under 40 MB.';return}
+ $('msg').textContent='Reading your file…';try{if(/\.stl$/i.test(f.name)){const[a,c]=stl(await f.arrayBuffer());mesh(a,f.name,c)}else gcode(await f.text())}catch(x){$('msg').textContent='That file could not be read. Export it again as STL or G-code.'}ev.target.value=''};
+printers.forEach((p,i)=>{const b=document.createElement('button');b.className='card';b.innerHTML=`<h3>${p.n}</h3><span>${p.p}. ${p.t}</span><span>Build space ${p.x} × ${p.y} × ${p.z} mm</span>`;b.setAttribute('aria-pressed',!i);
+ b.onclick=()=>{pi=i;[...$('cards').children].forEach((c,j)=>c.setAttribute('aria-pressed',i===j));build();$('studio').scrollIntoView()};$('cards').append(b)});
+[['Sage',0x9dc3ad],['Slate blue',0x7f9bb8],['Cream',0xf0e2c8],['Brick',0xb4533c]].forEach(([n,c],i)=>{const b=document.createElement('button');b.className='sw';b.style.background='#'+c.toString(16);b.setAttribute('aria-label',n+' filament');b.setAttribute('aria-pressed',!i);
+ b.onclick=()=>{paint(false);mat.color.set(c);lineMat.color.set(c);[...$('colors').children].forEach(o=>o.setAttribute('aria-pressed',o===b))};$('colors').append(b,' ')});
+['rho','lh','inf'].forEach(i=>$(i).onchange=report);
+const demoG=()=>{let s='M83\n',z=.6;for(let l=0;l<90;l++,z+=.6){const q=l*.02,pt=i=>`X${(30*Math.cos(q+i*Math.PI/3)).toFixed(2)} Y${(30*Math.sin(q+i*Math.PI/3)).toFixed(2)}`;s+=`G0 Z${z.toFixed(2)} ${pt(0)}\n`;for(let i=1;i<=6;i++)s+=`G1 ${pt(i)} E2\n`}gcode(s);$('msg').textContent='Sample G-code loaded. Press Print.'};
+$('gallery').onchange=e=>{const v=e.target.value;({Vase:sample,Gear:gear,'T shape':tee,'G-code tower':demoG})[v]?.();e.target.value=''};
+const d0=()=>printers[pi].y/2+20;
+function check(){if(obj.isLineSegments){$('issues').innerHTML='<div class="card"><h3>Open an STL</h3><span>The problem check needs the model shape, so it does not work on G-code.</span></div>';return}
+ const P=obj.geometry.attributes.position.array,n=P.length/9,V=()=>new THREE.Vector3(),a=V(),b=V(),c=V(),m=V(),nr=V(),hit=V(),ray=new THREE.Ray(),bad=new Set();
+ const load=i=>{a.fromArray(P,i*9);b.fromArray(P,i*9+3);c.fromArray(P,i*9+6)},norm=()=>nr.subVectors(b,a).cross(m.subVectors(c,a)).normalize();
+ let over=0,contact=0;for(let i=0;i<n;i++){load(i);const area=m.subVectors(b,a).cross(hit.subVectors(c,a)).length()/2,top=Math.max(a.y,b.y,c.y);norm();
+  if(nr.y<-.71){if(top>.5){over+=area;bad.add(i)}else contact+=area}}
+ let thin=0;const step=Math.max(1,Math.floor(n/250));
+ for(let i=0;i<n;i+=step){load(i);norm();ray.direction.copy(nr).negate();ray.origin.copy(a).add(b).add(c).divideScalar(3).addScaledVector(ray.direction,.01);
+  for(let j=0;j<n;j++){if(j===i)continue;load(j);if(ray.intersectTriangle(a,b,c,false,hit)&&hit.distanceTo(ray.origin)<.8){thin++;bad.add(i);break}}}
+ const s=info.size,p=printers[pi],out=[];
+ if(s.x>p.x||s.y>p.z||s.z>p.y)out.push(['Too large','Scale the model down, split it, or choose a bigger printer.']);
+ if(over>20)out.push(['Overhangs',`About ${(over/100).toFixed(1)} cm² hangs in the air. Turn on supports or rotate the model.`]);
+ if(thin)out.push(['Thin walls','Some sampled spots are under 0.8 mm. Make them thicker, about 1.2 mm.']);
+ if(contact<100||s.y/Math.sqrt(contact||1)>5)out.push(['Weak bed contact','Add a brim, or place a larger flat face on the bed.']);
+ if(!out.length)out.push(['No problems found','These basic checks passed. A test print is still the final proof.']);
+ $('issues').innerHTML=out.map(([h,t])=>`<div class="card"><h3>${h}</h3><span>${t}</span></div>`).join('');
+ obj.clear();if(bad.size){const q=[];bad.forEach(i=>{for(let k=0;k<9;k++)q.push(P[i*9+k])});const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(q,3));
+  obj.add(new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:0xff3b30,side:THREE.DoubleSide,clippingPlanes:[plane],polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2})))}
+ $('msg').textContent=bad.size?'Problem areas are marked in red.':'Check complete.'}
+$('check').onclick=check;$('price').oninput=report;
+const INFO={motor:['Stepper motor','Turns in small, exact steps to move the printer.'],rod:['Guide rod','Keeps movement straight and smooth.'],belt:['Drive belt','Pulls the print head along its rail.'],heatsink:['Heatsink','Stops heat climbing up and softening filament too early.'],fan:['Cooling fan','Cools the hot end or the fresh plastic.'],nozzle:['Nozzle','Melts filament and lays it down, often 0.4 mm wide.'],head:['Print head','Carries the nozzle, heater and fans.'],bed:['Print bed','The heated surface your model sticks to.'],spool:['Filament spool','The roll of plastic that feeds the printer.'],screen:['Control screen','Starts prints and shows temperatures.']};
+function tap(e){const r=R.domElement.getBoundingClientRect(),ray=new THREE.Raycaster();ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:1-(e.clientY-r.top)/r.height*2},C);
+ let found;for(const h of ray.intersectObjects(frame.children,true)){if(h.object.material.transparent)continue;let o=h.object;while(o&&!o.userData.part)o=o.parent;found=o&&INFO[o.userData.part];break}
+ $('part').hidden=!found;if(found)$('part').innerHTML=`<b>${found[0]}</b><br>${found[1]}`}
+function orient(){if(obj.isLineSegments){$('msg').textContent='Auto-orient needs an STL model.';return}
+ const P=obj.geometry.attributes.position.array,v=[new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3()],n=new THREE.Vector3(),e=n.clone(),H=Math.PI/2;let best;
+ for(const[x,z]of[[0,0],[H,0],[-H,0],[Math.PI,0],[0,H],[0,-H]]){const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(x,0,z)),out=new Float32Array(P.length);let min=1e9;
+  for(let i=0;i<P.length;i+=3){v[0].fromArray(P,i).applyQuaternion(q).toArray(out,i);min=Math.min(min,out[i+1])}
+  let score=0;for(let i=0;i<out.length;i+=9){v.forEach((a,k)=>a.fromArray(out,i+k*3));n.subVectors(v[1],v[0]).cross(e.subVectors(v[2],v[0]));const ar=n.length()/2;if(ar&&n.y/(2*ar)<-.71)score+=Math.max(v[0].y,v[1].y,v[2].y)-min>.5?ar:-ar*.5}
+  if(!best||score<best.score-1)best={score,out,turned:x||z}}
+ if(!best.turned){$('msg').textContent='Your model is already the best way up.';return}
+ const col=obj.geometry.attributes.color;mesh(Array.from(best.out),'Turned to reduce supports.',col&&Array.from(col.array));$('msg').textContent='Model turned to reduce supports.'}
+function tee(){const a=[];[[8,30,8,15],[48,6,20,33]].forEach(([w,h,d,y])=>{const g=new THREE.BoxGeometry(w,h,d).toNonIndexed();g.translate(0,y,0);a.push(...g.attributes.position.array)});mesh(a,'T shape. Try Check my print, then Auto-orient.')}
+function gear(){const s=new THREE.Shape();for(let i=0;i<64;i++){const r=[26,33,33,26][i%4],t=i/64*Math.PI*2;s[i?'lineTo':'moveTo'](r*Math.cos(t),r*Math.sin(t))}const h=new THREE.Path();h.absarc(0,0,8,0,Math.PI*2,true);s.holes.push(h);
+ const g=new THREE.ExtrudeGeometry(s,{depth:10,bevelEnabled:false});g.rotateX(-Math.PI/2);mesh(Array.from(g.attributes.position.array),'Gear sample. Press Print.')}
+$('orient').onclick=orient;
+function chain(segs){const key=q=>q[0].toFixed(1)+','+q[1].toFixed(1),map=new Map(),used=new Set(),path=[];segs.forEach((g,i)=>g.forEach((q,e)=>{const k=key(q);(map.get(k)||map.set(k,[]).get(k)).push([i,e])}));
+ for(let i=0;i<segs.length;i++){if(used.has(i))continue;let j=i,e=0;while(j!==undefined){used.add(j);const end=segs[j][1-e];path.push(segs[j][e],end);const nx=(map.get(key(end))||[]).find(([k])=>!used.has(k));j=nx&&nx[0];e=nx&&nx[1]}}
+ let len=0;return path.map((q,i)=>{if(i)len+=Math.hypot(q[0]-path[i-1][0],q[1]-path[i-1][1]);return[q[0],q[1],len]})}
+function contour(h){const P=obj.geometry.attributes.position.array,out=[];for(let i=0;i<P.length;i+=9){const c=[];for(let k=0;k<3;k++){const m=i+k*3,n=i+(k+1)%3*3,a=P[m+1]-h,b=P[n+1]-h;if(a*b<0){const t=a/(a-b);c.push([P[m]+(P[n]-P[m])*t,P[m+2]+(P[n+2]-P[m+2])*t])}}if(c.length===2)out.push(c)}return chain(out)}
+$('play').onclick=()=>{playing=!playing;if(playing&&prog>=1){prog=0;heat=3}$('play').textContent=playing?'Pause':'Print'};
+$('prog').oninput=e=>{prog=e.target.value/1000;playing=false;$('play').textContent='Print'};
+$('zi').onclick=()=>zoom=Math.max(.4,zoom*.82);$('zo').onclick=()=>zoom=Math.min(2,zoom*1.2);
+const el=R.domElement;let drag;el.tabIndex=0;el.setAttribute('aria-label','3D printer view. Drag or use arrow keys to rotate.');
+let down;el.addEventListener('pointerup',e=>{if(down&&Math.hypot(e.clientX-down.clientX,e.clientY-down.clientY)<6)tap(e)});el.onpointerdown=e=>{down=e;drag=e;el.setPointerCapture(e.pointerId)};el.onpointerup=el.onpointercancel=()=>drag=null;
+el.onpointermove=e=>{if(!drag)return;yaw+=(e.clientX-drag.clientX)*.008;pitch=Math.max(.05,Math.min(1.3,pitch+(e.clientY-drag.clientY)*.005));drag=e};
+el.onkeydown=e=>{const d={ArrowLeft:-.2,ArrowRight:.2}[e.key];if(d){e.preventDefault();yaw+=d}};
+new ResizeObserver(()=>{R.setSize(stage.clientWidth,stage.clientHeight);C.aspect=stage.clientWidth/stage.clientHeight;C.updateProjectionMatrix()}).observe(stage);
+build();sample();let last=0;
+(function loop(t=0){requestAnimationFrame(loop);const dt=Math.min(.05,(t-last)/1000);last=t;
+ if(playing&&heat>0){heat-=dt;$('msg').textContent=`Heating: nozzle ${Math.round(215-heat*60)} °C, bed ${Math.round(60-heat*11)} °C`}
+ else if(playing){prog=Math.min(1,prog+dt/90);$('prog').value=prog*1000;spool.rotation.x+=dt*.5;$('msg').textContent=`Printing ${Math.floor(prog*100)}%`;if(prog===1){playing=false;$('play').textContent='Print';$('msg').textContent='Print complete. Your part is cooling on the bed.'}}
+ const p=printers[pi],h=info.h*prog,active=prog<1;let px=0,pz=0;
+ if(obj.isLineSegments){const at=obj.geometry.attributes.position,n=at.count/2,k=Math.floor(n*prog);obj.geometry.setDrawRange(0,k*2);if(active&&k){px=at.getX(k*2-1);pz=at.getZ(k*2-1)}}
+ else if(active){if(Math.abs(h-segH)>.2&&t-segT>150){segH=h;segT=t;segs=contour(Math.max(.05,h-.03))}
+  if(segs.length>1&&heat<=0){if(playing)travel+=dt*40;const d=travel%(segs[segs.length-1][2]||1);let i=1;while(i<segs.length-1&&segs[i][2]<d)i++;const a=segs[i-1],b=segs[i],q=Math.min(1,(d-a[2])/(b[2]-a[2]||1));px=a[0]+(b[0]-a[0])*q;pz=a[1]+(b[1]-a[1])*q}}
+ const ease=1-Math.exp(-dt*(obj.isLineSegments?3:10));sx+=((active?px:0)-sx)*ease;sz+=((active?pz:0)-sz)*ease;px=sx;pz=sz;
+ const lift=p.box&&active?Math.max(0,p.z-h):0,slide=p.box?0:-pz;
+ obj.position.set(0,lift,slide);bed.position.set(0,lift-3,slide);plane.constant=lift+h+.05;
+ head.position.set(px,lift+h,p.box?pz:0);gantry.position.set(0,lift+h+32,p.box?pz:-22);
+ if(playing)fans.forEach(f=>f.rotation.z+=dt*9);
+ if(cable){frame.remove(cable);cable.geometry.dispose()}
+ cable=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(p.box?0:-printers[pi].x/2-21,p.box?p.z+70:lift+h+40,10),new THREE.Vector3(px/2-30,lift+h+120,-40),new THREE.Vector3(px-6,lift+h+64,head.position.z-8)]),30,4.5,8),cableMat);frame.add(cable);
+ const sp=spool.position;tube.geometry.setFromPoints(new THREE.QuadraticBezierCurve3(sp.clone(),new THREE.Vector3(px/2,Math.max(sp.y,lift+h)+70,sp.z/2),new THREE.Vector3(px,lift+h+50,head.position.z)).getPoints(30));
+ tube.material.color.copy(obj.isLineSegments?lineMat.color:mat.vertexColors?new THREE.Color(0xd4ccc2):mat.color);spool.children[0].material.color.copy(tube.material.color);
+ const d=(p.z*3.7+320)*zoom*Math.max(1,1.1/C.aspect),mid=p.z*.6;
+ C.position.set(d*Math.sin(yaw)*Math.cos(pitch),mid+d*Math.sin(pitch),d*Math.cos(yaw)*Math.cos(pitch));C.lookAt(0,mid,0);R.render(S,C)})();
+}
+try{start()}catch(e){$('msg').textContent='The 3D studio could not load. Check your connection and use a browser with WebGL.'}
+</script>
+<script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)};</script>
+<script defer src="/_vercel/insights/script.js"></script>
+</body>
+</html>
